@@ -1,7 +1,7 @@
 <?php if (!defined('PmWiki')) exit();
 /**
   Programming languages syntax highlighting for PmWiki
-  Written by (c) Petko Yotov 2023-2025   www.pmwiki.org/Petko
+  Written by (c) Petko Yotov 2023-2026   www.pmwiki.org/Petko
   
   This text is written for PmWiki; you can redistribute it and/or
   modify it under the terms of the GNU General Public License
@@ -13,13 +13,14 @@
 
 */
 
-$RecipeInfo['CodeHighlight']['Version'] = '2026-11-15';
+$RecipeInfo['CodeHighlight']['Version'] = '2026-12-17';
 
 SDVA($CodeHighlight, [
+  'version' => '11.3.0',
   'css_light' => '',
   'css_dark' => '',
   'languages' => [],
-  'CDN' => 'https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@latest/build', 
+  'CDN' => 'https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@{version}/build', 
   'scanCDN' => false,
 ]);
 
@@ -37,11 +38,12 @@ function initCodeHighlight() {
   
   $res = [];
   $attrs = [];
+  $urlprefix = str_replace('{version}', $CodeHighlight['version'], $CodeHighlight['CDN']);
   
   if($light) {
     if(substr($light, -1) == '*') {
       $light = substr($light, 0, -1);
-      $url = "{$CodeHighlight['CDN']}/styles/$light.min.css";
+      $url = "$urlprefix/styles/$light.min.css";
     }
     else {
       $url = "lib/styles/$light.min.css";
@@ -63,7 +65,7 @@ function initCodeHighlight() {
   if($dark) {
     if(substr($dark, -1) == '*') {
       $dark = substr($dark, 0, -1);
-      $url = "{$CodeHighlight['CDN']}/styles/$dark.min.css";
+      $url = "$urlprefix/styles/$dark.min.css";
     }
     else {
       $url = "lib/styles/$dark.min.css";
@@ -78,7 +80,7 @@ function initCodeHighlight() {
   foreach($languages as $lang) {
     if(substr($lang, -1) == '*') {
       $lang = substr($lang, 0, -1);
-      $url = "{$CodeHighlight['CDN']}/languages/$lang.min.js";
+      $url = "$urlprefix/languages/$lang.min.js";
     }
     else {
       $url = "lib/languages/$lang.min.js";
@@ -103,20 +105,28 @@ function chScanResourceDir($dir) {
   sort($files);
   return $files;
 }
-function chScanCDN($dir, $exclude) {
+function chScanCDN($base, $dir, $exclude) {
   global $CodeHighlight;
-  $res = [
-    'styles' => 'a11y-dark a11y-light agate an-old-hope androidstudio arduino-light arta ascetic atom-one-dark atom-one-dark-reasonable atom-one-light brown-paper codepen-embed color-brewer dark default devibeans docco far felipec foundation github github-dark github-dark-dimmed gml googlecode gradient-dark gradient-light grayscale hybrid idea intellij-light ir-black isbl-editor-dark isbl-editor-light kimbie-dark kimbie-light lightfair lioshi magula mono-blue monokai monokai-sublime night-owl nnfx-dark nnfx-light nord obsidian panda-syntax-dark panda-syntax-light paraiso-dark paraiso-light pojoaque purebasic qtcreator-dark qtcreator-light rainbow routeros school-book shades-of-purple srcery stackoverflow-dark stackoverflow-light sunburst tokyo-night-dark tokyo-night-light tomorrow-night-blue tomorrow-night-bright vs vs2015 xcode xt256',
-    'languages' => '1c abnf accesslog actionscript ada angelscript apache applescript arcade arduino armasm asciidoc aspectj autohotkey autoit avrasm awk axapta bash basic bnf brainfuck c cal capnproto ceylon clean clojure clojure-repl cmake coffeescript coq cos cpp crmsh crystal csharp csp css d dart delphi diff django dns dockerfile dos dsconfig dts dust ebnf elixir elm erb erlang erlang-repl excel fix flix fortran fsharp gams gauss gcode gherkin glsl gml go golo gradle graphql groovy haml handlebars haskell haxe hsp http hy inform7 ini irpf90 isbl java javascript jboss-cli json julia julia-repl kotlin lasso latex ldif leaf less lisp livecodeserver livescript llvm lsl lua makefile markdown mathematica matlab maxima mel mercury mipsasm mizar mojolicious monkey moonscript n1ql nestedtext nginx nim nix node-repl nsis objectivec ocaml openscad oxygene parser3 perl pf pgsql php php-template plaintext pony powershell processing profile prolog properties protobuf puppet purebasic python python-repl q qml r reasonml rib roboconf routeros rsl ruby ruleslanguage rust sas scala scheme scilab scss shell smali smalltalk sml sqf sql stan stata step21 stylus subunit swift taggerscript tap tcl thrift tp twig typescript vala vbnet vbscript vbscript-html verilog vhdl vim wasm wren x86asm xl xml xquery yaml zephir',
-  ];
+  static $res = [];
+  if(!$res) {
+    $lines = file("$base/lib/resources.txt");
+    foreach($lines as $line) {
+      if(!preg_match('!^(languages|styles)/([-\\w]+)\\.min\\.!', $line, $m)) continue;
+      $res[$m[1]][] = $m[2];
+    }
+    foreach($res as $k=>&$a) {
+      natcasesort($a);
+    }
+  }
   if($CodeHighlight['scanCDN']) {
-    $cdn = file_get_contents("{$CodeHighlight['CDN']}/$dir/");
+    $urlprefix = str_replace('{version}', $CodeHighlight['version'], $CodeHighlight['CDN']);
+    $cdn = file_get_contents("$urlprefix/$dir/");
     if(!$cdn) return [];
     preg_match_all("!build/$dir/([-\\w]+)\\.min\\.(css|js)!", $cdn, $m);
     $all = $m[1];
   }
   else {
-    $all = explode(' ', $res[$dir]);
+    $all = $res[$dir];
   }
   $out = array_diff($all, $exclude);
   sort($out);
@@ -135,7 +145,7 @@ function FmtHighlightForm($pagename, $d, $args) {
   if(substr($mode, 0, 3) == 'css') {
     if(!$styles) {
       $styles = chScanResourceDir("$base/lib/styles");
-      $stylesCDN = chScanCDN("styles", $styles);
+      $stylesCDN = chScanCDN($base, "styles", $styles);
     }
     
     if($mode == 'css_light')
@@ -158,7 +168,7 @@ function FmtHighlightForm($pagename, $d, $args) {
       $languages = chScanResourceDir("$base/lib/languages");
       $exclude = array_merge($languages, array_keys($commonlangs));
       
-      $languagesCDN = chScanCDN("languages", $exclude);
+      $languagesCDN = chScanCDN($base, "languages", $exclude);
     }
     
     $out = "* '''$[Common languages (included):]''' "
